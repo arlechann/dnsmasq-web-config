@@ -3,12 +3,12 @@
 (in-package :dnsmasq-web-config-agent/tests/main)
 
 (defun put-hosts (body writer &key (method :put) (path "/hosts")
-                                   (content-type "application/json"))
+                                   (content-type "application/json") reload-hosts)
   (let ((request (flexi-streams:string-to-octets body :external-format :utf-8))
         (headers (make-hash-table :test 'equal)))
     (when content-type
       (setf (gethash "content-type" headers) content-type))
-    (funcall (dnsmasq-web-config-agent:make-app writer)
+    (funcall (dnsmasq-web-config-agent:make-app writer :reload-hosts reload-hosts)
              (list :request-method method :script-name "" :path-info path
                    :query-string "" :content-type content-type
                    :content-length (length request) :headers headers
@@ -81,3 +81,31 @@
                                (lambda (text)
                                  (declare (ignore text))
                                  (error 'file-error :pathname #P"/test/hosts")))))))
+
+(deftest successful-save-runs-reload-with-the-new-content
+  (let ((saved-content nil)
+        (reloaded-content nil))
+    (ok (= 204 (first (put-hosts "{\"data\":{\"content\":\"new hosts\"}}"
+                                 (lambda (content) (setf saved-content content))
+                                 :reload-hosts (lambda () (push saved-content reloaded-content))))))
+    (ok (equal '("new hosts") reloaded-content))))
+
+(deftest rejected-and-unsaved-requests-never-run-reload
+  (let ((reloads 0)
+        (*error-output* (make-broadcast-stream)))
+    (flet ((reload-hosts () (incf reloads))
+           (failed-write (content)
+             (declare (ignore content))
+             (error 'file-error :pathname #P"/test/hosts")))
+      (ok (= 400 (first (put-hosts "{}" #'failed-write :reload-hosts #'reload-hosts))))
+      (ok (= 500 (first (put-hosts "{\"data\":{\"content\":\"new hosts\"}}"
+                                  #'failed-write :reload-hosts #'reload-hosts)))))
+    (ok (zerop reloads))))
+
+(deftest failed-reload-reports-an-error-and-retains-the-new-content
+  (let ((saved-content nil)
+        (*error-output* (make-broadcast-stream)))
+    (ok (= 500 (first (put-hosts "{\"data\":{\"content\":\"new hosts\"}}"
+                                 (lambda (content) (setf saved-content content))
+                                 :reload-hosts (lambda () (error "Reload failed"))))))
+    (ok (equal "new hosts" saved-content))))

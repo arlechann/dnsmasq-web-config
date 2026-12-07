@@ -7,10 +7,13 @@
 ```sh
 HOSTS_PATH=/path/to/addn-hosts/managed.hosts \
 SOCKET_PATH=/run/dnsmasq-web-config-agent/agent.sock \
+RELOAD_COMMAND='/path/to/reload-dnsmasq' \
 ./dnsmasq-web-config-agent
 ```
 
-`PUT /hosts` は `{"data":{"content":"..."}}` 形式の JSON を受け付けます。初版のフィールドは `data` と `data.content` です。`data.content` を UTF-8 でそのまま書き込み、ファイル全体を置き換えます。空文字列を送ると空ファイルになります。成功時は `204`、不正なリクエストは `400`、書き込みに失敗した場合は `500` を返します。
+`PUT /hosts` は `{"data":{"content":"..."}}` 形式の JSON を受け付けます。初版のフィールドは `data` と `data.content` です。`data.content` を UTF-8 でそのまま書き込み、ファイル全体を置き換えます。空文字列を送ると空ファイルになります。不正なリクエストは `400`、書き込みに失敗した場合は `500` を返します。
+
+`RELOAD_COMMAND` は任意です。指定すると、ファイルを置き換えた後にエージェントの実行ユーザーで `/bin/sh -c` を起動し、コマンドの終了を待ちます。保存と指定されたコマンドが成功した場合は `204` を返します。コマンドが失敗した場合は、保存したファイルを保持して `500` を返します。
 
 `Content-Type: application/json` を指定してください。Lack が解析した先頭のオブジェクトを検証し、そのオブジェクトより後ろの文字列は無視します。
 

@@ -19,24 +19,28 @@
       (single-field (single-field (lack.request:request-body-parameters request) "data")
                     "content"))))
 
-(defun put-hosts (request write-hosts)
+(defun put-hosts (request write-hosts reload-hosts)
   (let ((content (request-content request)))
     (unless (stringp content)
       (return-from put-hosts '(400 nil ("Invalid hosts request"))))
-    (handler-case
-        (progn
-          (funcall write-hosts content)
-          '(204 nil nil))
+    (handler-case (funcall write-hosts content)
       (error (condition)
         (format *error-output* "~&Could not replace hosts file: ~A~%" condition)
-        '(500 nil ("Could not replace hosts file"))))))
+        (return-from put-hosts '(500 nil ("Could not replace hosts file")))))
+    (handler-case
+        (progn
+          (when reload-hosts (funcall reload-hosts))
+          '(204 nil nil))
+      (error (condition)
+        (format *error-output* "~&Could not run reload command: ~A~%" (type-of condition))
+        '(500 nil ("Could not run reload command"))))))
 
-(defun make-app (write-hosts)
+(defun make-app (write-hosts &key reload-hosts)
   (let ((app (make-instance 'ningle:app)))
     (setf (ningle:route app "/hosts" :method :put)
           (lambda (parameters)
             (declare (ignore parameters))
-            (put-hosts ningle:*request* write-hosts)))
+            (put-hosts ningle:*request* write-hosts reload-hosts)))
     (lack.component:to-app app)))
 
 (defun hosts-file-mode (path)
@@ -72,6 +76,7 @@
 (defun main ()
   (let* ((hosts-path (required-path "HOSTS_PATH"))
          (socket-path (uiop:native-namestring (required-path "SOCKET_PATH")))
+         (reload-command (uiop:getenvp "RELOAD_COMMAND"))
          (socket (make-instance 'sb-bsd-sockets:local-socket
                                 :type :stream :protocol 0)))
     (unwind-protect
@@ -83,7 +88,13 @@
                   ;; Woo にソケットのパスを渡すと、既存の項目が削除され、
                   ;; 誰でも書き込める権限で作成されるため、バインド済みの記述子を渡す。
                   (clack:clackup (make-app (lambda (content)
-                                             (replace-hosts-file hosts-path content)))
+                                             (replace-hosts-file hosts-path content))
+                                          :reload-hosts
+                                          (when reload-command
+                                            (lambda ()
+                                              (uiop:run-program (list "/bin/sh" "-c" reload-command)
+                                                                :output :interactive
+                                                                :error-output :interactive))))
                                  :server :woo :fd (sb-posix:dup
                                                    (sb-bsd-sockets:socket-file-descriptor socket))
                                  :debug nil :use-thread nil :silent t))
