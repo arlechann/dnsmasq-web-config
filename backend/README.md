@@ -4,7 +4,7 @@ IP アドレスとホスト名の一覧を SQLite に保存する HTTP API で�
 
 ## 起動
 
-Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3` CLI、libev を使用します。以下のコマンドは `backend/` で実行します。
+Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3` CLI、libev を使用します。フロントエンドのビルドには Node.js と npm が必要です。以下のコマンドは `backend/` で実行します。
 
 1. 新しい DB に初期 DDL を適用します。
 
@@ -12,7 +12,14 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
    make migrate DB_PATH=db/hosts.sqlite3 SQL_PATH=db/migrate/00000000-ddl.sql
    ```
 
-2. [エージェント](../agent/README.md) を起動し、そのソケットパスを指定してバックエンドを起動します。
+2. フロントエンドをビルドします。`public` は `../frontend/dist` へのシンボリックリンクです。
+
+   ```sh
+   npm --prefix ../frontend ci
+   npm --prefix ../frontend run build
+   ```
+
+3. [エージェント](../agent/README.md) を起動し、そのソケットパスを指定してバックエンドを起動します。
 
    ```sh
    DATABASE_PATH=./db/hosts.sqlite3 \
@@ -24,6 +31,8 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
      --eval '(dnsmasq-web-config:main)'
    ```
 
+起動後に `http://127.0.0.1:5000/` を開くと `/hosts` にリダイレクトされます。画面と `/api/` 以下は同じ待ち受け先で提供します。
+
 | 環境変数 | 用途 | 初期値 |
 | --- | --- | --- |
 | `DATABASE_PATH` | SQLite DB のパス | 指定必須 |
@@ -33,7 +42,7 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
 
 ## HTTP API
 
-### `GET /hosts`
+### `GET /api/hosts`
 
 SQLite に保存された一覧を表示順で返します。成功時は `200 OK` です。
 
@@ -46,7 +55,7 @@ SQLite に保存された一覧を表示順で返します。成功時は `200 O
 }
 ```
 
-### `PUT /hosts`（保存）
+### `PUT /api/hosts`（保存）
 
 `Content-Type: application/json` を指定し、保存する一覧全体を送ります。
 
@@ -61,9 +70,9 @@ SQLite に保存された一覧を表示順で返します。成功時は `200 O
 
 配列の順を `display_order` として保存します。バックエンドが IP アドレスを検証して `IPv4` または `IPv6` を判定します。ホスト名の大文字・小文字は一意性の判定で区別せず、同じホスト名に各アドレス種別を1件ずつ登録できます。
 
-`{"data":[]}` は全件削除です。`data` の欠落や `null` は入力エラーです。成功時は `200 OK` と、`GET /hosts` と同じ形式の一覧を返します。
+`{"data":[]}` は全件削除です。`data` の欠落や `null` は入力エラーです。成功時は `200 OK` と、`GET /api/hosts` と同じ形式の一覧を返します。
 
-### `POST /hosts/apply`（反映）
+### `POST /api/hosts/apply`（反映）
 
 リクエスト本文は省略します。SQLite に保存済みの一覧を読み込み、1レコードにつき `IP ホスト名` の1行を生成して、エージェントの `PUT /hosts` に送ります。エージェントでのファイル書き込みに成功したら `204 No Content` を返します。
 

@@ -3,7 +3,7 @@
   :author "arlechann"
   :license "CC0-1.0"
   :depends-on (:clack :clack-handler-woo :lack :ningle :jonathan :dexador :babel
-               :cl-dbi :dbd-sqlite3 :dbquery :cl-ppcre :sb-bsd-sockets)
+               :cl-dbi :dbd-sqlite3 :dbquery :cl-ppcre :sb-bsd-sockets :trivial-mimes)
   :serial t
   :components ((:module "src"
                 :components ((:file "package")

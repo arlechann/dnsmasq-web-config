@@ -116,9 +116,9 @@
 
 (defun make-app (&key load-records save-records publish-content)
   (let ((app (make-instance 'hosts-app)))
-    (setf (ningle:route app "/hosts" :method :get)
+    (setf (ningle:route app "/api/hosts" :method :get)
           (route-handler (lambda () (records-response (funcall load-records))))
-          (ningle:route app "/hosts" :method :put)
+          (ningle:route app "/api/hosts" :method :put)
           (route-handler
            (lambda ()
              (multiple-value-bind (object parse-error) (decode-json-request ningle:*request*)
@@ -127,7 +127,7 @@
                      (or validation-error
                          (progn (funcall save-records records)
                                 (records-response records))))))))
-          (ningle:route app "/hosts/apply" :method :post)
+          (ningle:route app "/api/hosts/apply" :method :post)
           (route-handler (lambda () (apply-hosts (funcall load-records) publish-content))))
     (let ((application (lack.component:to-app app)))
       (lambda (env)
@@ -136,3 +136,41 @@
           (if (and (= 400 (first response)) (null (second response)))
               (error-response 400 "invalid_json" "リクエスト本文を JSON として読み取れません。")
               response))))))
+
+(defparameter *frontend-asset-path*
+  (let ((segment "[A-Za-z0-9_-][A-Za-z0-9_.-]*"))
+    (cl-ppcre:create-scanner (format nil "\\A/assets/(?:~A/)*~A\\z" segment segment))))
+
+(defun frontend-file-path (path)
+  (cond ((member path '("/hosts" "/hosts/edit" "/index.html") :test #'equal) "/index.html")
+        ((and path (cl-ppcre:scan *frontend-asset-path* path)) path)))
+
+(defun make-site-app (api files)
+  (lambda (env)
+    (let ((method (getf env :request-method))
+          (path (getf env :path-info)))
+      (if (member method '(:get :head))
+          (let ((file (frontend-file-path path)))
+            (cond ((equal path "/") '(302 (:location "/hosts") nil))
+                  (file
+                   (let ((file-env (copy-list env)))
+                     (setf (getf file-env :path-info) file)
+                     (destructuring-bind (status headers body) (funcall files file-env)
+                       ;; Woo で GET と同じ Content-Length を保ち、HEAD の本文を省く。
+                       (list status headers (if (eq method :head) '("") body)))))
+                  (t (funcall api env))))
+          (funcall api env)))))
+
+(defun make-frontend-file-app (public)
+  (lambda (env)
+    (let* ((root (ignore-errors (truename public)))
+           (file (and root (ignore-errors
+                            (truename (merge-pathnames (subseq (getf env :path-info) 1) root))))))
+      ;; public はシンボリックリンクなので、解決後のディレクトリを配信範囲とする。
+      (or (when (and file (uiop:subpathp file root) (not (uiop:directory-pathname-p file)))
+            (with-open-file (stream file :element-type '(unsigned-byte 8) :if-does-not-exist nil)
+              (when stream
+                (list 200 (list :content-type (mimes:mime file)
+                                :content-length (file-length stream))
+                      file))))
+          '(404 (:content-type "text/plain" :content-length 9) ("Not Found"))))))
