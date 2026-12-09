@@ -15,6 +15,8 @@ docker compose up -d
 
 非公開のイメージを使う場合は、先に取得権限のあるアカウントで `docker login ghcr.io` を実行します。画面は `http://127.0.0.1:5000/` から開けます。ホスト側のポートは `BACKEND_HOST_PORT` で変更できます。SQLite のデータは Compose の名前付きボリューム `backend-data` に保存されます。
 
+Compose はすべての IPv4 インターフェースでポートを公開します。LAN 内の別端末から保存・反映を行う場合は、ブラウザーで使うオリジンを `BACKEND_PUBLIC_ORIGIN` に指定します。複数指定する場合は、`http://192.168.1.10:5000,http://127.0.0.1:5000` のようにカンマで区切ります。systemd で起動する場合は `backend.conf` に指定します。
+
 エージェントと rootless Podman を同じホストユーザーで実行する場合は、同じソケットディレクトリを使い、次のように起動できます。
 
 ```sh

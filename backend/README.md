@@ -38,15 +38,17 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
 | `AGENT_SOCKET_PATH` | バックエンドから見たエージェントの Unix ソケットパス | 指定必須 |
 | `BACKEND_ADDRESS` | バックエンドの待ち受けアドレス | `127.0.0.1` |
 | `BACKEND_PORT` | バックエンドの待ち受けポート | `5000` |
-| `BACKEND_PUBLIC_ORIGIN` | ブラウザーから見えるオリジン。例 `https://dns.example.test` | ループバックの HTTP |
+| `BACKEND_PUBLIC_ORIGIN` | ブラウザーから見えるオリジン。複数の場合はカンマ区切り | ループバックの HTTP |
 
-別ホスト名で公開する場合は `BACKEND_PUBLIC_ORIGIN` にスキーム、ホスト名、必要ならポートを指定します。HTTPS のオリジンを指定すると CSRF 用 Cookie に `Secure` が付きます。リバースプロキシを使う場合は、ブラウザーから届いた `Host` ヘッダーをバックエンドに渡してください。systemd から起動する場合は `backend.conf` に、Compose を直接起動する場合は環境変数に指定できます。
+各オリジンにはスキーム、ホスト名、必要ならポートを指定します。`BACKEND_PUBLIC_ORIGIN` を設定した場合は、ループバックでも利用するオリジンを列挙してください。HTTPS のオリジンには `Secure` 付きの CSRF 用 Cookie が発行されます。リバースプロキシを使う場合は、ブラウザーから届いた `Host` ヘッダーをバックエンドに渡してください。systemd から起動する場合は `backend.conf` に、Compose を直接起動する場合は環境変数に指定できます。
 
 ## HTTP API
 
 ### `GET /api/csrf-token`
 
 保存と反映の前にこの API から `{"token":"…"}` を取得します。バックエンドは署名付きのトークンを `HttpOnly`、`SameSite=Strict` の Cookie にも設定します。有効な Cookie があればトークンを再利用します。保存と反映では同じ Cookie を送り、取得したトークンを `X-CSRF-Token` に設定します。`Origin` はブラウザーのオリジンと一致する必要があります。
+
+同じホストとポートに HTTP と HTTPS の両方を設定している場合、トークン取得時に `Origin` または `X-CSRF-Origin` でオリジンを指定します。フロントエンドは取得時に `X-CSRF-Origin` を送ります。
 
 CSRF トークンは利用者のログインに紐づいていません。API に直接接続できるクライアントもトークンを取得できます。
 

@@ -50,6 +50,7 @@ describe("hosts API の戻り値", () => {
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
       "/api/csrf-token", "/api/hosts", "/api/csrf-token", "/api/hosts/apply",
     ]);
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("X-CSRF-Origin")).toBe(window.location.origin);
     expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get("X-CSRF-Token")).toBe("save-token");
     expect(new Headers(fetchMock.mock.calls[3][1]?.headers).get("X-CSRF-Token")).toBe("apply-token");
   });

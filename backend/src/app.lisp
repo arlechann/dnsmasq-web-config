@@ -118,13 +118,14 @@
   (error-response 403 "invalid_csrf_token" "リクエストの安全性を確認できませんでした。"))
 
 (defun csrf-token-response (protection request)
-  (unless (csrf-origin-allowed-p protection request)
-    (return-from csrf-token-response (csrf-error-response)))
-  (multiple-value-bind (token cookie) (issue-csrf-token protection request)
-    (destructuring-bind (status headers body) (json-response 200 (json-object "token" token))
-      (list status (append headers '(:cache-control "no-store")
-                           (when cookie (list :set-cookie cookie)))
-            body))))
+  (let ((origin (csrf-request-origin protection request)))
+    (unless origin
+      (return-from csrf-token-response (csrf-error-response)))
+    (multiple-value-bind (token cookie) (issue-csrf-token protection origin request)
+      (destructuring-bind (status headers body) (json-response 200 (json-object "token" token))
+        (list status (append headers '(:cache-control "no-store")
+                             (when cookie (list :set-cookie cookie)))
+              body)))))
 
 (defun csrf-route-handler (protection operation)
   (route-handler (lambda ()

@@ -127,6 +127,36 @@
                              (acons "x-csrf-token" token
                                     (acons "origin" "https://dns.example.test" browser))))))))))
 
+(deftest accepts-each-configured-origin-with-its-own-cookie-policy
+  (with-fake-app (app records writes published
+                     :public-origin "http://127.0.0.1:5000, http://dns.example.test , https://dns.example.test")
+    (dolist (site '(("127.0.0.1:5000" "http://127.0.0.1:5000" nil nil)
+                    ("dns.example.test" "http://dns.example.test" "http://dns.example.test" nil)
+                    ("dns.example.test" "https://dns.example.test" "https://dns.example.test" t)))
+      (destructuring-bind (host origin hint secure-p) site
+        (let ((host-header (list (cons "host" host))))
+          (multiple-value-bind (status body headers)
+              (request app :get "/api/csrf-token" nil
+                       (if hint (acons "x-csrf-origin" hint host-header) host-header))
+            (ok (= 200 status))
+            (let* ((cookie (getf headers :set-cookie))
+                   (browser (acons "x-csrf-token" (gethash "token" body)
+                                   (acons "cookie" (subseq cookie 0 (position #\; cookie)) host-header))))
+              (ok (eql secure-p (not (null (search "; Secure" cookie)))))
+              (ok (= 204 (request app :post "/api/hosts/apply" nil (acons "origin" origin browser))))
+              (ok (= 403 (request app :post "/api/hosts/apply" nil
+                                 (acons "origin" "http://untrusted.example" browser))))
+              (ok (= 403 (request app :post "/api/hosts/apply" nil
+                                 (acons "origin" (if hint "http://127.0.0.1:5000" "http://dns.example.test")
+                                        browser)))))))))
+    (ok (= 403 (request app :get "/api/csrf-token" nil '(("host" . "untrusted.example")
+                                                        ("x-csrf-origin" . "http://127.0.0.1:5000")))))
+    (ok (= 403 (request app :get "/api/csrf-token" nil '(("host" . "dns.example.test")))))))
+
+(deftest rejects-invalid-or-empty-configured-origins
+  (dolist (origins '("http://127.0.0.1:5000," "http://127.0.0.1:5000, https://dns.example.test/hosts"))
+    (ok (signals (with-fake-app (app records writes published :public-origin origins) app)))))
+
 (deftest csrf-rejection-has-no-save-or-publish-side-effects
   (with-fake-app (app records writes published)
     (let* ((headers (csrf-headers app))

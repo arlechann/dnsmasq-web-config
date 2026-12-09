@@ -75,7 +75,11 @@ export async function loadHosts(signal: AbortSignal): Promise<ApiResult<HostReco
 }
 
 async function csrfToken(): Promise<ApiResult<string>> {
-  const result = await request("/api/csrf-token", { method: "GET", cache: "no-store" });
+  const result = await request("/api/csrf-token", {
+    method: "GET",
+    cache: "no-store",
+    headers: { "X-CSRF-Origin": window.location.origin },
+  });
   if (!result.ok) return result;
 
   const payload = await readJson(result.value);
