@@ -23,6 +23,36 @@ podman-compose pull
 podman-compose --podman-run-args='--userns=keep-id:uid=10001,gid=10001' up -d
 ```
 
+## systemd サービス
+
+エージェントは root のシステムサービス、バックエンドは rootless Podman のユーザーサービスとして動かします。リポジトリで `make -C agent build` を実行し、ビルド済みの実行ファイルを含むリポジトリ全体を `/opt/dnsmasq-web-config` に置きます。配置先は root で管理します。
+
+root 管理の `/opt/dnsmasq-web-config/agent.conf` に hosts のパスと接続を許可するグループを指定します。`AGENT_SOCKET_GROUP` には、Podman を起動するユーザーで `id -gn` を実行して得られるグループ名を設定します。`RELOAD_COMMAND` は任意です。
+
+```ini
+HOSTS_PATH=/path/to/addn-hosts/managed.hosts
+AGENT_SOCKET_GROUP=podman-user-group
+# RELOAD_COMMAND="/path/to/reload-dnsmasq"
+```
+
+イメージやホスト側ポートを変更する場合は、`/opt/dnsmasq-web-config/backend.conf` に `BACKEND_IMAGE` や `BACKEND_HOST_PORT` を設定します。
+
+Podman を起動するユーザーで次のコマンドを実行します。`install` で配置するのはサービスユニットの2ファイルです。エージェントを先に起動します。バックエンドは起動時にエージェントのソケットが利用可能になるまで待ちます。
+
+```sh
+sudo install -Dm644 /opt/dnsmasq-web-config/systemd/dnsmasq-web-config-agent.service \
+  /etc/systemd/system/dnsmasq-web-config-agent.service
+install -Dm644 /opt/dnsmasq-web-config/systemd/dnsmasq-web-config-backend.service \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/dnsmasq-web-config-backend.service"
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now dnsmasq-web-config-agent.service
+systemctl --user daemon-reload
+systemctl --user enable --now dnsmasq-web-config-backend.service
+```
+
+ログイン前から起動する運用では、対象ユーザーに `loginctl enable-linger` を設定します。
+
 ## Docker
 
 リポジトリのルートで、フロントエンドとバックエンドを含むイメージをビルドします。

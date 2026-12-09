@@ -1,0 +1,23 @@
+[Unit]
+Description=Dnsmasq Web Config Agent
+
+[Service]
+Type=exec
+User=root
+EnvironmentFile=/opt/dnsmasq-web-config/agent.conf
+Environment=SOCKET_PATH=%t/dnsmasq-web-config-agent/agent.sock
+RuntimeDirectory=dnsmasq-web-config-agent
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+# 異常終了や停止後も、既存のディレクトリをマウントしたままソケットを作り直せるようにする。
+ExecStartPre=/bin/sh -c 'if test -S "$${SOCKET_PATH}"; then rm -- "$${SOCKET_PATH}"; fi'
+ExecStartPre=chgrp -- ${AGENT_SOCKET_GROUP} %t/dnsmasq-web-config-agent
+ExecStart=/opt/dnsmasq-web-config/agent/dnsmasq-web-config-agent
+ExecStartPost=/bin/sh -c 'until test -S "$${SOCKET_PATH}"; do sleep 0.1; done'
+ExecStartPost=chgrp -- ${AGENT_SOCKET_GROUP} ${SOCKET_PATH}
+TimeoutStartSec=15s
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

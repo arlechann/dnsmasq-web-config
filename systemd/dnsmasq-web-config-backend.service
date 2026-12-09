@@ -1,0 +1,17 @@
+[Unit]
+Description=Dnsmasq Web Config Backend (Podman Compose)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/dnsmasq-web-config
+Environment=AGENT_SOCKET_DIR=/run/dnsmasq-web-config-agent
+Environment=AGENT_SOCKET_GID=10001
+EnvironmentFile=-/opt/dnsmasq-web-config/backend.conf
+# システム側のエージェントが作成したソケットを、ユーザー側から利用できるまで待つ。
+ExecStartPre=timeout 30s /bin/sh -c 'until test -S "$${AGENT_SOCKET_DIR}/agent.sock" && test -w "$${AGENT_SOCKET_DIR}/agent.sock"; do sleep 0.2; done'
+ExecStart=podman-compose --project-name dnsmasq-web-config --podman-run-args=--userns=keep-id:uid=10001,gid=10001 up -d
+ExecStop=podman-compose --project-name dnsmasq-web-config down
+
+[Install]
+WantedBy=default.target
