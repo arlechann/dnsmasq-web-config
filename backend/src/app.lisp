@@ -114,12 +114,34 @@
 (defmethod ningle/app:not-found ((app hosts-app))
   (error-response 404 "not_found" "指定された API が見つかりません。"))
 
-(defun make-app (&key load-records save-records publish-content)
-  (let ((app (make-instance 'hosts-app)))
+(defun csrf-error-response ()
+  (error-response 403 "invalid_csrf_token" "リクエストの安全性を確認できませんでした。"))
+
+(defun csrf-token-response (protection request)
+  (unless (csrf-origin-allowed-p protection request)
+    (return-from csrf-token-response (csrf-error-response)))
+  (multiple-value-bind (token cookie) (issue-csrf-token protection request)
+    (destructuring-bind (status headers body) (json-response 200 (json-object "token" token))
+      (list status (append headers '(:cache-control "no-store")
+                           (when cookie (list :set-cookie cookie)))
+            body))))
+
+(defun csrf-route-handler (protection operation)
+  (route-handler (lambda ()
+                   (if (request-csrf-valid-p protection ningle:*request*)
+                       (funcall operation)
+                       (csrf-error-response)))))
+
+(defun make-app (&key load-records save-records publish-content public-origin
+                      (csrf-random-bytes #'ironclad:random-data))
+  (let ((app (make-instance 'hosts-app))
+        (csrf (make-csrf-protection public-origin csrf-random-bytes)))
     (setf (ningle:route app "/api/hosts" :method :get)
           (route-handler (lambda () (records-response (funcall load-records))))
+          (ningle:route app "/api/csrf-token" :method :get)
+          (route-handler (lambda () (csrf-token-response csrf ningle:*request*)))
           (ningle:route app "/api/hosts" :method :put)
-          (route-handler
+          (csrf-route-handler csrf
            (lambda ()
              (multiple-value-bind (object parse-error) (decode-json-request ningle:*request*)
                (or parse-error
@@ -128,7 +150,7 @@
                          (progn (funcall save-records records)
                                 (records-response records))))))))
           (ningle:route app "/api/hosts/apply" :method :post)
-          (route-handler (lambda () (apply-hosts (funcall load-records) publish-content))))
+          (csrf-route-handler csrf (lambda () (apply-hosts (funcall load-records) publish-content))))
     (let ((application (lack.component:to-app app)))
       (lambda (env)
         (let ((response (funcall application env)))

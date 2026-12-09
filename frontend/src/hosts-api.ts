@@ -74,8 +74,24 @@ export async function loadHosts(signal: AbortSignal): Promise<ApiResult<HostReco
   return failure([{ message: "保存済み一覧を読み取れませんでした。" }]);
 }
 
+async function csrfToken(): Promise<ApiResult<string>> {
+  const result = await request("/api/csrf-token", { method: "GET", cache: "no-store" });
+  if (!result.ok) return result;
+
+  const payload = await readJson(result.value);
+  if (isObject(payload) && typeof payload.token === "string" && payload.token.length > 0) {
+    return { ok: true, value: payload.token };
+  }
+  return failure([{ message: "操作に必要なトークンを取得できませんでした。" }]);
+}
+
 async function updateHosts(path: string, init: RequestInit): Promise<ApiResult<void>> {
-  const result = await request(path, init);
+  const token = await csrfToken();
+  if (!token.ok) return token;
+
+  const headers = new Headers(init.headers);
+  headers.set("X-CSRF-Token", token.value);
+  const result = await request(path, { ...init, headers });
   return result.ok ? { ok: true, value: undefined } : result;
 }
 

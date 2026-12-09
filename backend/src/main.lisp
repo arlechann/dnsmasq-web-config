@@ -33,7 +33,8 @@
          (socket-path (required-environment-variable "AGENT_SOCKET_PATH"))
          (address (or (uiop:getenv "BACKEND_ADDRESS") "127.0.0.1"))
          (port (parse-integer (or (uiop:getenv "BACKEND_PORT") "5000")))
-         (api (make-app :load-records (lambda () (load-host-records database-path))
+         (api (make-app :public-origin (uiop:getenvp "BACKEND_PUBLIC_ORIGIN")
+                        :load-records (lambda () (load-host-records database-path))
                         :save-records (lambda (records) (save-host-records database-path records))
                         :publish-content (lambda (content) (publish-hosts socket-path content)))))
     (clack:clackup

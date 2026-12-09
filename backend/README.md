@@ -38,8 +38,17 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
 | `AGENT_SOCKET_PATH` | バックエンドから見たエージェントの Unix ソケットパス | 指定必須 |
 | `BACKEND_ADDRESS` | バックエンドの待ち受けアドレス | `127.0.0.1` |
 | `BACKEND_PORT` | バックエンドの待ち受けポート | `5000` |
+| `BACKEND_PUBLIC_ORIGIN` | ブラウザーから見えるオリジン。例 `https://dns.example.test` | ループバックの HTTP |
+
+別ホスト名で公開する場合は `BACKEND_PUBLIC_ORIGIN` にスキーム、ホスト名、必要ならポートを指定します。HTTPS のオリジンを指定すると CSRF 用 Cookie に `Secure` が付きます。リバースプロキシを使う場合は、ブラウザーから届いた `Host` ヘッダーをバックエンドに渡してください。systemd から起動する場合は `backend.conf` に、Compose を直接起動する場合は環境変数に指定できます。
 
 ## HTTP API
+
+### `GET /api/csrf-token`
+
+保存と反映の前にこの API から `{"token":"…"}` を取得します。バックエンドは署名付きのトークンを `HttpOnly`、`SameSite=Strict` の Cookie にも設定します。有効な Cookie があればトークンを再利用します。保存と反映では同じ Cookie を送り、取得したトークンを `X-CSRF-Token` に設定します。`Origin` はブラウザーのオリジンと一致する必要があります。
+
+CSRF トークンは利用者のログインに紐づいていません。API に直接接続できるクライアントもトークンを取得できます。
 
 ### `GET /api/hosts`
 
@@ -77,7 +86,7 @@ SQLite に保存された一覧を表示順で返します。成功時は `200 O
 
 ### エラー応答
 
-入力や JSON の解析エラーには `400 Bad Request`、DB 操作やエージェントへの反映に失敗した場合は `500 Internal Server Error` を返します。応答は `errors` 配列を持ち、入力箇所を特定できる場合は `path` を含みます。
+入力や JSON の解析エラーには `400 Bad Request`、CSRF 検証に失敗した場合は `403 Forbidden`、DB 操作やエージェントへの反映に失敗した場合は `500 Internal Server Error` を返します。応答は `errors` 配列を持ち、入力箇所を特定できる場合は `path` を含みます。
 
 ```json
 {

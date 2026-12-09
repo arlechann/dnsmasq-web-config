@@ -3,6 +3,8 @@ services:
     image: "${BACKEND_IMAGE:-ghcr.io/arlechann/dnsmasq-web-config:latest}"
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-5000}:5000"
+    environment:
+      BACKEND_PUBLIC_ORIGIN: "${BACKEND_PUBLIC_ORIGIN:-}"
     group_add:
       - "${AGENT_SOCKET_GID:?Set AGENT_SOCKET_GID to the agent socket group ID}"
     volumes:

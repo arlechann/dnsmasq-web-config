@@ -99,6 +99,7 @@ describe("hosts の画面", () => {
 
   it("保存済みレコードを配列順で表示して反映する", async () => {
     fetchMock.mockResolvedValueOnce(json({ data: records }));
+    fetchMock.mockResolvedValueOnce(json({ token: "test-token" }));
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await open("/hosts");
 
@@ -111,12 +112,13 @@ describe("hosts の画面", () => {
     expect(container.querySelector('a[href="/hosts/edit"]')?.textContent).toContain("編集");
     await click("反映");
 
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/hosts/apply", expect.objectContaining({ method: "POST" }));
     await expectMessage("status", "反映しました");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/hosts/apply", expect.objectContaining({ method: "POST" }));
   });
 
   it("追加・変更・削除・並べ替えを行い、一覧全体を保存する", async () => {
     fetchMock.mockResolvedValueOnce(json({ data: records }));
+    fetchMock.mockResolvedValueOnce(json({ token: "test-token" }));
     fetchMock.mockResolvedValueOnce(json({ data: records }));
     await open("/hosts/edit");
     expect(container.querySelector(".editor-head > :first-child")?.textContent).toBe("#");
@@ -131,8 +133,9 @@ describe("hosts の画面", () => {
       .toEqual(["1", "2"]);
     await input("2 行目のホスト名", "changed.example.test");
     await click("保存");
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/hosts"));
 
-    const [url, init] = fetchMock.mock.calls[1];
+    const [url, init] = fetchMock.mock.calls[2];
     expect(url).toBe("/api/hosts");
     expect(init?.method).toBe("PUT");
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -141,8 +144,7 @@ describe("hosts の画面", () => {
         { ip: "192.0.2.10", host: "changed.example.test" },
       ],
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(navigate).toHaveBeenCalledWith("/hosts");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("タッチでドラッグし、つまみの上下キーでも並べ替えられる", async () => {
@@ -162,6 +164,7 @@ describe("hosts の画面", () => {
 
   it("保存に失敗した場合は入力を保持して API のエラーを表示する", async () => {
     fetchMock.mockResolvedValueOnce(json({ data: records }));
+    fetchMock.mockResolvedValueOnce(json({ token: "test-token" }));
     fetchMock.mockResolvedValueOnce(json({
       errors: [{ code: "invalid_ip", message: "有効な IP アドレスを入力してください。", path: "/data/0/ip" }],
     }, 400));
@@ -179,9 +182,11 @@ describe("hosts の画面", () => {
 
   it("反映失敗時にエラーメッセージを表示し、再試行できる", async () => {
     fetchMock.mockResolvedValueOnce(json({ data: [] }));
+    fetchMock.mockResolvedValueOnce(json({ token: "test-token" }));
     fetchMock.mockResolvedValueOnce(json({
       errors: [{ code: "publish_failed", message: "hosts ファイルに反映できませんでした。" }],
     }, 500));
+    fetchMock.mockResolvedValueOnce(json({ token: "test-token" }));
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await open("/hosts");
     await click("反映");
