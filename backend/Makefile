@@ -6,10 +6,13 @@ ASDF_RUN = $(SBCL) --non-interactive --eval '(require :asdf)' \
 
 export DB_PATH SQL_PATH
 
-.PHONY: test migrate
+.PHONY: build test migrate
 
 test:
 	$(ASDF_RUN) --eval '(asdf:test-system :dnsmasq-web-config)'
+
+build:
+	$(ASDF_RUN) --eval '(asdf:make :dnsmasq-web-config)'
 
 migrate:
 	@if [ -z "$$DB_PATH" ] || [ -z "$$SQL_PATH" ]; then \

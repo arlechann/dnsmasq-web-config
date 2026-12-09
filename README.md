@@ -1,5 +1,52 @@
 # Dnsmasq-Web-Config
 
+## GitHub Actions と Compose
+
+GitHub Actions は `master` への push を受けて、フロントエンド・バックエンド・エージェントのテストを実行します。全て成功すると、`linux/amd64` 向けのイメージをビルドして `ghcr.io/<owner>/<repository>` に公開します。イメージには `latest` とコミット SHA のタグが付きます。Actions 画面で `master` を選んで手動実行することもできます。
+
+[ホスト側エージェント](agent/README.md) を起動し、ソケットのグループ ID を指定します。Compose は既定で `ghcr.io/arlechann/dnsmasq-web-config:latest` を使います。取得するイメージは `BACKEND_IMAGE` で変更できます。
+
+```sh
+export AGENT_SOCKET_DIR=/run/dnsmasq-web-config-agent
+export AGENT_SOCKET_GID="$(stat -c '%g' "$AGENT_SOCKET_DIR/agent.sock")"
+docker compose pull
+docker compose up -d
+```
+
+非公開のイメージを使う場合は、先に取得権限のあるアカウントで `docker login ghcr.io` を実行します。画面は `http://127.0.0.1:5000/` から開けます。ホスト側のポートは `BACKEND_HOST_PORT` で変更できます。SQLite のデータは Compose の名前付きボリューム `backend-data` に保存されます。
+
+エージェントと rootless Podman を同じホストユーザーで実行する場合は、同じソケットディレクトリを使い、次のように起動できます。
+
+```sh
+export AGENT_SOCKET_GID=10001
+podman-compose pull
+podman-compose --podman-run-args='--userns=keep-id:uid=10001,gid=10001' up -d
+```
+
+## Docker
+
+リポジトリのルートで、フロントエンドとバックエンドを含むイメージをビルドします。
+
+```sh
+docker build -t dnsmasq-web-config .
+```
+
+ホスト側で [エージェント](agent/README.md) を起動してから、ソケットのあるディレクトリをコンテナに共有します。
+
+```sh
+agent_dir=/run/dnsmasq-web-config-agent
+docker run --rm \
+  --publish 127.0.0.1:5000:5000 \
+  --mount type=volume,source=dnsmasq-web-config-data,target=/var/lib/dnsmasq-web-config \
+  --mount "type=bind,source=$agent_dir,target=/run/dnsmasq-web-config-agent,readonly" \
+  --group-add "$(stat -c '%g' "$agent_dir/agent.sock")" \
+  dnsmasq-web-config
+```
+
+画面は `http://127.0.0.1:5000/` から開けます。新しい名前付きボリュームには初期スキーマを適用済みの SQLite DB がコピーされ、同じボリュームを再利用すると保存済みのレコードを引き継ぎます。コンテナの実行ユーザーに、ソケットへの接続と親ディレクトリの通過を許可してください。
+
+エージェントと Podman を同じホストユーザーで実行する場合、上記のコマンドを `podman` に置き換え、`--group-add` の行を `--userns=keep-id:uid=10001,gid=10001` に変更できます。
+
 ## Usage
 
 リポジトリのルートで SQLite データベースを作成します。
@@ -8,11 +55,12 @@
 make -C backend migrate DB_PATH=db/hosts.sqlite3 SQL_PATH=db/migrate/00000000-ddl.sql
 ```
 
-フロントエンドをビルドします。バックエンドは `backend/public` を経由して `frontend/dist` を配信します。
+フロントエンドとバックエンドをビルドします。バックエンドは `backend/public` を経由して `frontend/dist` を配信します。
 
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run build
+make -C backend build
 ```
 
 エージェントを起動した状態で、バックエンドに DB ファイルとエージェントのソケットパスを指定します。
@@ -20,11 +68,7 @@ npm --prefix frontend run build
 ```sh
 DATABASE_PATH=./backend/db/hosts.sqlite3 \
 AGENT_SOCKET_PATH=/run/dnsmasq-web-config-agent/agent.sock \
-sbcl --non-interactive --eval '(require :asdf)' \
-  --eval '(asdf:load-asd (truename "backend/vendor/cl-dbquery/dbquery.asd"))' \
-  --eval '(asdf:load-asd (truename "backend/dnsmasq-web-config.asd"))' \
-  --eval '(asdf:load-system :dnsmasq-web-config)' \
-  --eval '(dnsmasq-web-config:main)'
+./backend/dnsmasq-web-config
 ```
 
 画面は `http://127.0.0.1:5000/` から開けます。待ち受け先は `BACKEND_ADDRESS` と `BACKEND_PORT` で変更できます。エージェントの起動手順は [agent/README.md](agent/README.md) を参照してください。

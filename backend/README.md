@@ -12,11 +12,12 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
    make migrate DB_PATH=db/hosts.sqlite3 SQL_PATH=db/migrate/00000000-ddl.sql
    ```
 
-2. フロントエンドをビルドします。`public` は `../frontend/dist` へのシンボリックリンクです。
+2. フロントエンドとバックエンドをビルドします。`public` は `../frontend/dist` へのシンボリックリンクです。`make build` は実行ファイル `dnsmasq-web-config` を生成します。
 
    ```sh
    npm --prefix ../frontend ci
    npm --prefix ../frontend run build
+   make build
    ```
 
 3. [エージェント](../agent/README.md) を起動し、そのソケットパスを指定してバックエンドを起動します。
@@ -24,14 +25,12 @@ Linux 上の SBCL、ASDF、Quicklisp、Make、SQLite ライブラリと `sqlite3
    ```sh
    DATABASE_PATH=./db/hosts.sqlite3 \
    AGENT_SOCKET_PATH=/run/dnsmasq-web-config-agent/agent.sock \
-   sbcl --non-interactive --eval '(require :asdf)' \
-     --eval '(asdf:load-asd (truename "vendor/cl-dbquery/dbquery.asd"))' \
-     --eval '(asdf:load-asd (truename "dnsmasq-web-config.asd"))' \
-     --eval '(asdf:load-system :dnsmasq-web-config)' \
-     --eval '(dnsmasq-web-config:main)'
+   ./dnsmasq-web-config
    ```
 
 起動後に `http://127.0.0.1:5000/` を開くと `/hosts` にリダイレクトされます。画面と `/api/` 以下は同じ待ち受け先で提供します。
+
+実行ファイルを別の場所に配置する場合は、その隣に `public/` を配置してください。SQLite DB は `DATABASE_PATH` で参照し、libev や SQLite などの共有ライブラリは実行環境のものを使います。
 
 | 環境変数 | 用途 | 初期値 |
 | --- | --- | --- |

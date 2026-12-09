@@ -28,15 +28,19 @@
         value
         (error "Set ~A before starting the backend." name))))
 
-(defun main ()
+(defun main (&key (public (asdf:system-relative-pathname :dnsmasq-web-config #P"public/")))
   (let* ((database-path (required-environment-variable "DATABASE_PATH"))
          (socket-path (required-environment-variable "AGENT_SOCKET_PATH"))
          (address (or (uiop:getenv "BACKEND_ADDRESS") "127.0.0.1"))
          (port (parse-integer (or (uiop:getenv "BACKEND_PORT") "5000")))
          (api (make-app :load-records (lambda () (load-host-records database-path))
                         :save-records (lambda (records) (save-host-records database-path records))
-                        :publish-content (lambda (content) (publish-hosts socket-path content))))
-         (public (asdf:system-relative-pathname :dnsmasq-web-config #P"public/")))
+                        :publish-content (lambda (content) (publish-hosts socket-path content)))))
     (clack:clackup
      (make-site-app api (make-frontend-file-app public))
      :server :woo :address address :port port :debug nil :use-thread nil)))
+
+(defun executable-main ()
+  ;; ビルド元のパスに依存せず、実行ファイルの隣にある public/ を配信する。
+  (main :public (merge-pathnames #P"public/"
+                                 (uiop:pathname-directory-pathname sb-ext:*runtime-pathname*))))

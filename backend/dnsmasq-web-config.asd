@@ -4,6 +4,9 @@
   :license "CC0-1.0"
   :depends-on (:clack :clack-handler-woo :lack :ningle :jonathan :dexador :babel
                :cl-dbi :dbd-sqlite3 :dbquery :cl-ppcre :sb-bsd-sockets :trivial-mimes)
+  :build-operation "program-op"
+  :build-pathname "dnsmasq-web-config"
+  :entry-point "dnsmasq-web-config:executable-main"
   :serial t
   :components ((:module "src"
                 :components ((:file "package")
