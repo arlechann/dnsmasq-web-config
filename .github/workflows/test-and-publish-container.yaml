@@ -1,8 +1,9 @@
-name: Test and publish container image
+name: Test, publish container image, and release binaries
 
 on:
   push:
     branches: [master]
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -11,7 +12,7 @@ concurrency:
 
 jobs:
   test-frontend:
-    if: ${{ github.ref == 'refs/heads/master' && !github.event.deleted }}
+    if: ${{ !github.event.deleted && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -31,7 +32,7 @@ jobs:
       - run: npm test
 
   test-lisp:
-    if: ${{ github.ref == 'refs/heads/master' && !github.event.deleted }}
+    if: ${{ !github.event.deleted && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-24.04
     container: debian:trixie-20261123-slim
     permissions:
@@ -60,6 +61,7 @@ jobs:
             --eval '(asdf:test-system :dnsmasq-web-config-agent)'
 
   publish:
+    if: ${{ github.ref == 'refs/heads/master' }}
     needs: [test-frontend, test-lisp]
     runs-on: ubuntu-24.04
     permissions:
@@ -99,3 +101,55 @@ jobs:
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
+
+  release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [test-frontend, test-lisp]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build release binaries
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: release-binaries
+          platforms: linux/amd64
+          outputs: type=local,dest=${{ runner.temp }}/release-binaries
+
+      - name: Create release archives
+        run: |
+          for name in dnsmasq-web-config-agent dnsmasq-web-config; do
+            tar -czf "$RUNNER_TEMP/$name-linux-amd64.tar.gz" -C "$RUNNER_TEMP/release-binaries" "$name"
+          done
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          archives=(
+            "$RUNNER_TEMP/dnsmasq-web-config-agent-linux-amd64.tar.gz"
+            "$RUNNER_TEMP/dnsmasq-web-config-linux-amd64.tar.gz"
+          )
+          if release=$(gh release view "$tag" --json isDraft,assets 2>/dev/null); then
+            for archive in "${archives[@]}"; do
+              if ! jq -e --arg name "${archive##*/}" '.assets | any(.name == $name and .state == "uploaded")' <<< "$release" >/dev/null; then
+                gh release upload "$tag" "$archive"
+              fi
+            done
+            if jq -e '.isDraft' <<< "$release" >/dev/null; then
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            gh release create "$tag" "${archives[@]}" --verify-tag --generate-notes
+          fi

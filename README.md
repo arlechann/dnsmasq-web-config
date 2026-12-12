@@ -25,6 +25,19 @@ podman-compose pull
 podman-compose --podman-run-args='--userns=keep-id:uid=10001,gid=10001' up -d
 ```
 
+### GitHub Releases の実行ファイル
+
+`v1.0.0` のような `v` で始まるタグを push すると、テスト成功後に Linux amd64 向けのアーカイブが GitHub Release に添付されます。 [Releases](https://github.com/arlechann/dnsmasq-web-config/releases)
+
+- `dnsmasq-web-config-agent-linux-amd64.tar.gz` に agent の実行ファイルが入ります。
+- `dnsmasq-web-config-linux-amd64.tar.gz` にバックエンドの実行ファイル、配信用の `public/`、SQLite の初期スキーマが入ります。
+
+実行ファイルは Debian trixie でビルドされます。Debian trixie で実行する場合、`libev4t64`、`libssl3t64`、`libzstd1` を用意し、バックエンドには `libsqlite3-0` も用意します。新しく DB を作る場合は、展開した `dnsmasq-web-config/` で次を実行します。
+
+```sh
+sqlite3 hosts.sqlite3 < db/migrate/00000000-ddl.sql
+```
+
 ## systemd サービス
 
 エージェントは root のシステムサービス、バックエンドは rootless Podman のユーザーサービスとして動かします。リポジトリで `make -C agent build` を実行し、ビルド済みの実行ファイルを含むリポジトリ全体を `/opt/dnsmasq-web-config` に置きます。配置先は root で管理します。

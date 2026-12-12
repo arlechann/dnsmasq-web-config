@@ -8,7 +8,7 @@ COPY frontend/src/ ./src/
 RUN npm run build
 
 
-FROM docker.io/library/debian:trixie-20261123-slim AS backend-build
+FROM docker.io/library/debian:trixie-20261123-slim AS lisp-build
 
 ARG QUICKLISP_DIST_VERSION=2026-01-01
 
@@ -22,6 +22,9 @@ RUN curl --fail --silent --show-error --location \
     && sbcl --non-interactive --load /tmp/quicklisp.lisp \
         --eval '(quicklisp-quickstart:install :path #P"/opt/quicklisp/" :dist-version (concatenate (quote string) "quicklisp/" (sb-ext:posix-getenv "QUICKLISP_DIST_VERSION")))'
 
+
+FROM lisp-build AS backend-build
+
 WORKDIR /build/backend
 COPY backend/dnsmasq-web-config.asd backend/Makefile ./
 COPY backend/src/ ./src/
@@ -33,6 +36,25 @@ RUN sbcl --non-interactive --load /opt/quicklisp/setup.lisp \
         --eval '(ql:quickload :dnsmasq-web-config)' \
         --eval '(asdf:make :dnsmasq-web-config)' \
     && make migrate DB_PATH=/build/hosts.sqlite3 SQL_PATH=db/migrate/00000000-ddl.sql
+
+
+FROM lisp-build AS agent-build
+
+WORKDIR /build/agent
+COPY agent/dnsmasq-web-config-agent.asd ./
+COPY agent/src/ ./src/
+RUN sbcl --non-interactive --load /opt/quicklisp/setup.lisp \
+        --eval '(asdf:load-asd (truename "dnsmasq-web-config-agent.asd"))' \
+        --eval '(ql:quickload :dnsmasq-web-config-agent)' \
+        --eval '(asdf:make :dnsmasq-web-config-agent)'
+
+
+FROM scratch AS release-binaries
+
+COPY --from=agent-build /build/agent/dnsmasq-web-config-agent /dnsmasq-web-config-agent/
+COPY --from=backend-build /build/backend/dnsmasq-web-config /dnsmasq-web-config/
+COPY --from=frontend-build /build/frontend/dist/ /dnsmasq-web-config/public/
+COPY --from=backend-build /build/backend/db/migrate/00000000-ddl.sql /dnsmasq-web-config/db/migrate/
 
 
 FROM docker.io/library/debian:trixie-20261123-slim

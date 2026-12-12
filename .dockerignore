@@ -23,3 +23,7 @@
 !backend/vendor/cl-dbquery/dbquery.asd
 !backend/vendor/cl-dbquery/src/
 !backend/vendor/cl-dbquery/src/*.lisp
+!agent/
+!agent/dnsmasq-web-config-agent.asd
+!agent/src/
+!agent/src/*.lisp
